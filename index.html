@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Direct Tax Rate and Household Consumption: Simulation</title>
+<style>
+:root{--bg:#f7f7f5;--card:#ffffff;--ink:#1d1d1f;--muted:#6b6b70;--accent:#1f5fa8;--accent2:#c2410c;--line:#e4e4e0;--good:#15803d}
+@media (prefers-color-scheme: dark){:root{--bg:#161618;--card:#1f1f22;--ink:#ececec;--muted:#9a9aa0;--accent:#6ea8ff;--accent2:#ff9a5c;--line:#333338;--good:#4ade80}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.6rem;margin:0 0 4px}
+h2{font-size:1.1rem;margin:0 0 10px}
+.sub{color:var(--muted);margin:0 0 20px}
+.grid{display:grid;grid-template-columns:1fr 1.4fr;gap:16px;align-items:start}
+@media (max-width:760px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}
+.grid>.card{margin-top:0}
+label{display:block;font-size:.9rem;margin:12px 0 2px}
+label span{float:right;font-variant-numeric:tabular-nums;color:var(--accent);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.m{border:1px solid var(--line);border-radius:10px;padding:10px}
+.m b{display:block;font-size:1.05rem;font-variant-numeric:tabular-nums}
+.m small{color:var(--muted);font-size:.8rem}
+.pos{color:var(--good)} .neg{color:var(--accent2)}
+.formula{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--bg);padding:10px;border-radius:8px;font-size:.85rem;margin-top:12px;line-height:1.7}
+canvas{width:100%;height:auto;display:block}
+.legend{font-size:.85rem;color:var(--muted);margin-top:8px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 12px;vertical-align:middle}
+table{width:100%;border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+tr.hl td{background:var(--bg);font-weight:600}
+ol li,ul li{margin-bottom:8px}
+.tag{font-size:.75rem;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.note{color:var(--muted);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Direct Tax Rate and Household Consumption</h1>
+<p class="sub">Change the direct (income) tax rate and watch how disposable income and personal consumption respond.</p>
+
+<div class="grid">
+  <div class="card">
+    <h2>Parameters</h2>
+    <label>Gross monthly income (Y) <span id="vY"></span></label>
+    <input type="range" id="Y" min="10000" max="200000" step="1000" value="60000">
+    <label>Baseline direct tax rate (t₀) <span id="vT0"></span></label>
+    <input type="range" id="T0" min="0" max="50" step="1" value="10">
+    <label>New direct tax rate (t₁) <span id="vT1"></span></label>
+    <input type="range" id="T1" min="0" max="50" step="1" value="20">
+    <label>Marginal propensity to consume (c) <span id="vC"></span></label>
+    <input type="range" id="C" min="0.10" max="0.95" step="0.05" value="0.70">
+    <label>Autonomous consumption (a) <span id="vA"></span></label>
+    <input type="range" id="A" min="0" max="30000" step="500" value="8000">
+  </div>
+
+  <div class="card">
+    <h2>Results at current income</h2>
+    <div class="metrics">
+      <div class="m"><small>Disposable income, baseline</small><b id="yd0"></b></div>
+      <div class="m"><small>Disposable income, new tax</small><b id="yd1"></b></div>
+      <div class="m"><small>Consumption, baseline</small><b id="c0"></b></div>
+      <div class="m"><small>Consumption, new tax</small><b id="c1"></b></div>
+      <div class="m"><small>Change in consumption</small><b id="dc"></b></div>
+      <div class="m"><small>Change in consumption (%)</small><b id="dcp"></b></div>
+    </div>
+    <div class="formula" id="formula"></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Consumption function: C = a + c·Y·(1 − t)</h2>
+  <canvas id="plot" width="900" height="420"></canvas>
+  <div class="legend">
+    <span class="dot" style="background:#1f5fa8"></span>Baseline tax (t₀)
+    <span class="dot" style="background:#c2410c"></span>New tax (t₁)
+    <span class="dot" style="background:#8a8a90"></span>Current income (Y)
+  </div>
+  <p class="note">A higher tax rate flattens the line: each extra rupee of gross income now yields less disposable income, so less is spent. The vertical gap at Y is the change in consumption.</p>
+</div>
+
+<div class="card">
+  <h2>Sensitivity: consumption at each tax rate (current Y, c and a)</h2>
+  <table>
+    <thead><tr><th>Tax rate</th><th>Disposable income</th><th>Consumption</th><th>Savings</th><th>Δ Consumption vs t₀</th></tr></thead>
+    <tbody id="tbl"></tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Model logic</h2>
+  <ul>
+    <li><b>Disposable income:</b> Yd = Y(1 − t). The direct tax is taken from gross income.</li>
+    <li><b>Consumption:</b> C = a + c·Yd. Autonomous consumption a is spent even at zero income; c is the marginal propensity to consume out of disposable income.</li>
+    <li><b>Savings:</b> S = Yd − C.</li>
+    <li><b>Direct effect of a tax change:</b> ΔC = −c·Y·(t₁ − t₀). This is the household's response before any feedback to national income.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2>Learning outcomes</h2>
+  <p class="note">On completing this simulation, students should be able to:</p>
+  <ol>
+    <li>Define disposable income and compute Yd = Y(1 − t) for given income and tax rates. <span class="tag">Remember / Apply</span></li>
+    <li>Interpret the marginal propensity to consume as the share of each additional rupee of disposable income that is spent. <span class="tag">Understand</span></li>
+    <li>Derive and calculate the change in consumption from a change in the direct tax rate, ΔC = −c·Y·Δt. <span class="tag">Apply</span></li>
+    <li>Explain why the same tax change affects consumption more when c is high and when income is high. <span class="tag">Analyse</span></li>
+    <li>Distinguish the household's direct effect from the indirect, multiplier-driven effect on aggregate income. <span class="tag">Analyse</span></li>
+    <li>Evaluate the model's assumptions (constant MPC, linear tax, no wealth effects, no labour-supply response) and their implications for policy. <span class="tag">Evaluate</span></li>
+  </ol>
+</div>
+
+<div class="card">
+  <h2>Suggested classroom exercises</h2>
+  <ul>
+    <li>Hold Y and c fixed and raise t from 10% to 30%. Predict the change in consumption before reading the output, then check.</li>
+    <li>Compare a low-income (₹15,000) and a high-income (₹150,000) household with the same tax change. Discuss what this implies for progressivity.</li>
+    <li>Set c to 0.95, then to 0.40, for the same tax change. Explain why a credit-constrained household with a high MPC responds more strongly.</li>
+    <li>Use the consumption-function graph to show the tax cut as a rotation of the line around the autonomous-consumption intercept.</li>
+  </ul>
+</div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => (n < 0 ? '−' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
+const signed = n => (n > 0 ? '+' : '') + fmt(n);
+
+function state(){
+  return {
+    Y: +$('Y').value,
+    t0: +$('T0').value / 100,
+    t1: +$('T1').value / 100,
+    c: +$('C').value,
+    a: +$('A').value
+  };
+}
+
+function calc(s, t){
+  const yd = s.Y * (1 - t);
+  const C = s.a + s.c * yd;
+  return { yd, C, S: yd - C };
+}
+
+function setCls(el, v){
+  el.classList.remove('pos','neg');
+  if (v > 0) el.classList.add('pos');
+  else if (v < 0) el.classList.add('neg');
+}
+
+function update(){
+  const s = state();
+  $('vY').textContent = fmt(s.Y);
+  $('vT0').textContent = Math.round(s.t0 * 100) + '%';
+  $('vT1').textContent = Math.round(s.t1 * 100) + '%';
+  $('vC').textContent = s.c.toFixed(2);
+  $('vA').textContent = fmt(s.a);
+
+  const b = calc(s, s.t0);
+  const n = calc(s, s.t1);
+  const dC = n.C - b.C;
+
+  $('yd0').textContent = fmt(b.yd);
+  $('yd1').textContent = fmt(n.yd);
+  $('c0').textContent = fmt(b.C);
+  $('c1').textContent = fmt(n.C);
+  $('dc').textContent = signed(dC);
+  setCls($('dc'), dC);
+  const pctChange = b.C ? (dC / b.C) * 100 : 0;
+  $('dcp').textContent = (pctChange > 0 ? '+' : '') + pctChange.toFixed(2) + '%';
+  setCls($('dcp'), pctChange);
+
+  $('formula').innerHTML =
+    'Baseline: Yd₀ = ' + fmt(s.Y) + ' × (1 − ' + s.t0.toFixed(2) + ') = ' + fmt(b.yd) + '<br>' +
+    'New: Yd₁ = ' + fmt(s.Y) + ' × (1 − ' + s.t1.toFixed(2) + ') = ' + fmt(n.yd) + '<br>' +
+    'C₁ = a + c·Yd₁ = ' + fmt(s.a) + ' + ' + s.c.toFixed(2) + ' × ' + fmt(n.yd) + ' = ' + fmt(n.C) + '<br>' +
+    'Check: ΔC = −c·Y·(t₁ − t₀) = ' + fmt(-s.c * s.Y * (s.t1 - s.t0));
+
+  const rows = [];
+  for (let r = 0; r <= 50; r += 5){
+    const t = r / 100;
+    const k = calc(s, t);
+    const d = k.C - b.C;
+    const hl = Math.abs(t - s.t1) < 0.0001 ? ' class="hl"' : '';
+    rows.push('<tr' + hl + '><td>' + r + '%</td><td>' + fmt(k.yd) + '</td><td>' + fmt(k.C) +
+      '</td><td>' + fmt(k.S) + '</td><td>' + (d === 0 ? '–' : signed(d)) + '</td></tr>');
+  }
+  $('tbl').innerHTML = rows.join('');
+
+  draw(s);
+}
+
+function draw(s){
+  const cv = $('plot');
+  const g = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const pl = 90, pr = 24, pt = 20, pb = 56;
+  const xmax = 200000;
+  const ymax = (s.a + s.c * xmax * (1 - Math.min(s.t0, s.t1))) * 1.05;
+  const X = x => pl + (x / xmax) * (W - pl - pr);
+  const Yp = y => H - pb - (y / ymax) * (H - pt - pb);
+
+  g.clearRect(0, 0, W, H);
+  g.font = '16px system-ui, sans-serif';
+  g.textBaseline = 'middle';
+
+  // Grid and y labels
+  for (let i = 0; i <= 4; i++){
+    const y = ymax * i / 4;
+    g.beginPath();
+    g.strokeStyle = 'rgba(128,128,128,0.2)';
+    g.lineWidth = 1;
+    g.moveTo(pl, Yp(y)); g.lineTo(W - pr, Yp(y)); g.stroke();
+    g.fillStyle = '#8a8a90';
+    g.textAlign = 'right';
+    g.fillText('₹' + Math.round(y / 1000) + 'k', pl - 8, Yp(y));
+  }
+
+  // X labels
+  g.textAlign = 'center';
+  g.textBaseline = 'top';
+  for (let i = 0; i <= 4; i++){
+    const x = xmax * i / 4;
+    g.fillStyle = '#8a8a90';
+    g.fillText('₹' + Math.round(x / 1000) + 'k', X(x), H - pb + 10);
+  }
+  g.fillText('Gross monthly income (Y)', (pl + W - pr) / 2, H - 24);
+
+  // Y axis title
+  g.save();
+  g.translate(22, (pt + H - pb) / 2);
+  g.rotate(-Math.PI / 2);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#8a8a90';
+  g.fillText('Consumption (C)', 0, 0);
+  g.restore();
+
+  // Axes
+  g.strokeStyle = '#8a8a90';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(pl, pt); g.lineTo(pl, H - pb); g.lineTo(W - pr, H - pb);
+  g.stroke();
+
+  // Consumption lines: C(Y) = a + c·Y·(1 − t)
+  const line = (t, col) => {
+    g.beginPath();
+    g.strokeStyle = col;
+    g.lineWidth = 3;
+    g.moveTo(X(0), Yp(s.a));
+    g.lineTo(X(xmax), Yp(s.a + s.c * xmax * (1 - t)));
+    g.stroke();
+  };
+  line(s.t0, '#1f5fa8');
+  line(s.t1, '#c2410c');
+
+  // Current income marker
+  g.setLineDash([6, 6]);
+  g.strokeStyle = '#8a8a90';
+  g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(X(s.Y), pt); g.lineTo(X(s.Y), H - pb);
+  g.stroke();
+  g.setLineDash([]);
+
+  // Points at current income
+  const dot = (y, col) => {
+    g.beginPath();
+    g.fillStyle = col;
+    g.arc(X(s.Y), Yp(y), 6, 0, Math.PI * 2);
+    g.fill();
+  };
+  const cB = s.a + s.c * s.Y * (1 - s.t0);
+  const cN = s.a + s.c * s.Y * (1 - s.t1);
+  dot(cB, '#1f5fa8');
+  dot(cN, '#c2410c');
+}
+
+document.querySelectorAll('input[type=range]').forEach(el => el.addEventListener('input', update));
+update();
+</script>
+</body>
+</html>
